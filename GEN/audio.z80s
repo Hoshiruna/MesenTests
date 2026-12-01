@@ -1,0 +1,72 @@
+; Timer A is the time reference for two copies of the same polling loop.
+        org     0
+        di
+        ld      sp,0x1ef0
+        ld      hl,0x6000
+        ld      (hl),1          ; nine bank bits, least significant first
+        ld      b,8
+bank:   ld      (hl),0
+        djnz    bank
+        ld      a,(0x8800)      ; cartridge address $008800 in bank 1
+        ld      (0x1f06),a
+
+        ld      a,0x24
+        ld      c,0xc0         ; Timer A reload $300, 256 ticks to overflow
+        call    write_ym
+        ld      a,(0x4000)
+        ld      (0x1f01),a     ; busy immediately after writing data
+        call    wait_ready
+        ld      (0x1f02),a     ; busy clear
+        ld      a,0x25
+        ld      c,0
+        call    write_ym
+        call    wait_ready
+
+        ld      hl,0
+        call    time_reads
+        ld      (0x1f08),de
+        ld      a,(0x4000)
+        ld      (0x1f04),a     ; Timer A overflow is latched
+        ld      hl,0x8800
+        call    time_reads
+        ld      (0x1f0a),de
+        ld      a,0x27
+        ld      c,0x10         ; stop Timer A and clear the overflow flag
+        call    write_ym
+        call    wait_ready
+        ld      (0x1f05),a
+        ld      hl,0x5541     ; "AU"
+        ld      (0x1f10),hl
+        ld      hl,0x4944     ; "DI"
+        ld      (0x1f12),hl
+done:   jr      done
+
+time_reads:
+        ld      a,0x27
+        ld      c,0x10
+        call    write_ym
+        call    wait_ready
+        ld      de,0
+        ld      a,0x27
+        ld      c,0x05         ; load Timer A and enable overflow status
+        call    write_ym
+        ld      a,(0x4000)
+        ld      (0x1f03),a     ; no overflow yet
+sample: ld      a,(hl)
+        inc     de
+        ld      a,(0x4000)
+        and     1
+        jr      z,sample
+        ret
+
+write_ym:
+        ld      (0x4000),a
+        ld      a,c
+        ld      (0x4001),a
+        ret
+
+wait_ready:
+        ld      a,(0x4000)
+        bit     7,a
+        jr      nz,wait_ready
+        ret

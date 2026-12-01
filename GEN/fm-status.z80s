@@ -1,0 +1,70 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+        org 0
+
+; Eight bytes in display order, followed by a completion marker.
+Results: equ 0x1000
+Done:    equ Results+8
+Address: equ 0x4000
+Data:    equ 0x4001
+
+        di
+        ld sp,0x1ff0
+        ld a,0x27
+        ld c,0x10
+        call WriteReg
+        ld a,0x24
+        ld c,0xff
+        call WriteReg
+        ld a,0x25
+        ld c,3
+        call WriteReg
+
+; Seed the status latch with a cleared flag. No status reads during waits.
+        ld a,(Address)
+        and 1
+        jr nz,Stop
+        ld a,0x27
+        ld c,0x05
+        call WriteReg
+        ld hl,Results
+        call Sample
+; Sample finished by reading port zero, seeding the latch for the clear.
+        ld a,0x27
+        ld c,0x10
+        call WriteReg
+        ld hl,Results+4
+        call Sample
+        ld a,0x5a
+        ld (Done),a
+Stop:
+        halt
+        jr Stop
+
+WriteReg:
+        ld (Address),a
+        call Wait
+        ld a,c
+        ld (Data),a
+Wait:
+        ld b,64
+Delay:
+        djnz Delay
+        ret
+
+Sample:
+        inc hl
+        ld de,0x4001
+        ld b,3
+ReadOther:
+        ld a,(de)
+        and 1
+        ld (hl),a
+        inc hl
+        inc de
+        djnz ReadOther
+        ld de,-4
+        add hl,de
+        ld a,(Address)
+        and 1
+        ld (hl),a
+        ret
